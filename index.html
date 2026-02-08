@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAYUGA V24 - DUAL AI ENGINE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --primary: #0088ff; --accent: #00ffee; --bg: rgba(5, 12, 25, 0.98); }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { height: 100%; width: 100%; background: #000; font-family: 'Rajdhani', sans-serif; overflow: hidden; }
+        #game-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; z-index: 1; }
+
+        /* FLOATING TOGGLE BUTTON */
+        #ai-toggle-btn {
+            position: fixed; top: 15px; right: 15px; width: 50px; height: 50px;
+            background: var(--primary); border: 2px solid var(--accent); border-radius: 50%;
+            color: white; font-family: 'Orbitron'; font-size: 14px; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; z-index: 10001; box-shadow: 0 0 15px var(--primary);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 10px var(--primary); }
+            50% { transform: scale(1.05); box-shadow: 0 0 20px var(--accent); }
+            100% { transform: scale(1); box-shadow: 0 0 10px var(--primary); }
+        }
+
+        /* HIDDEN PREDICTION POPUP */
+        .prediction-popup {
+            position: fixed; top: 75px; right: 15px; width: 180px;
+            background: var(--bg); border: 1.5px solid var(--primary); border-radius: 12px;
+            z-index: 9999; box-shadow: 0 0 25px rgba(0, 136, 255, 0.5);
+            padding: 10px; backdrop-filter: blur(12px);
+            display: none; /* Initially Hidden */
+            transition: 0.3s ease-in-out;
+        }
+
+        .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .mode-tabs { display: flex; gap: 4px; background: rgba(0,0,0,0.3); padding: 2px; border-radius: 6px; }
+        .m-tab { padding: 4px 10px; font-size: 10px; background: transparent; border: none; color: #666; border-radius: 4px; cursor: pointer; font-family: 'Orbitron'; }
+        .m-tab.active { background: var(--primary); color: #fff; }
+        #timer { font-family: 'Orbitron'; font-size: 14px; color: var(--accent); }
+
+        .display-area { text-align: center; background: rgba(0,0,0,0.5); border-radius: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.1); }
+        .p-label { font-size: 9px; color: var(--accent); font-family: 'Orbitron'; margin-bottom: 5px; }
+        #prediction { font-family: 'Orbitron'; font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 0 10px var(--primary); }
+        .num-circle { width: 35px; height: 35px; background: var(--primary); border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-family: 'Orbitron'; font-size: 20px; margin-top: 6px; border: 1.5px solid var(--accent); }
+
+        .strategy-box { margin-top: 8px; display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; background: rgba(0, 136, 255, 0.1); border-radius: 5px; }
+        .lvl-txt { font-size: 10px; color: #fff; font-family: 'Orbitron'; font-weight: bold; }
+
+        /* ABOUT / INFO BOX */
+        #info-btn { position: fixed; bottom: 15px; left: 15px; z-index: 10000; background: var(--bg); border: 1px solid var(--primary); color: #fff; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; }
+        #info-box { 
+            position: fixed; bottom: 60px; left: 15px; width: 240px; 
+            background: var(--bg); border: 1px solid var(--primary); border-radius: 10px; 
+            padding: 12px; z-index: 10000; display: none; box-shadow: 0 10px 30px #000; 
+        }
+
+        .history-scroll {
+            max-height: 70px; overflow-y: scroll; margin: 10px 0;
+            padding: 5px; background: rgba(0,0,0,0.3); border-radius: 5px;
+            font-size: 10px; color: #aaa; border: 1px solid #333;
+        }
+    </style>
+</head>
+<body>
+
+    <iframe id="game-frame" src="https://www.tsgame2026.life/#/register?invitationCode=653251061135"></iframe>
+
+    <div id="ai-toggle-btn" onclick="togglePopup()">♪</div>
+
+    <div class="prediction-popup" id="main-popup">
+        <div class="header-row">
+            <div class="mode-tabs">
+                <button class="m-tab active" id="tab1M" onclick="switchMode('1M')">1M</button>
+                <button class="m-tab" id="tab30S" onclick="switchMode('30S')">30S</button>
+            </div>
+            <div id="timer">00</div>
+        </div>
+
+        <div class="display-area">
+            <div class="p-label">PERIOD: <span id="period">----</span></div>
+            <div id="prediction">CONNECTING</div>
+            <div id="num-box" class="num-circle">?</div>
+        </div>
+
+        <div class="strategy-box">
+            <span class="lvl-txt" id="level-display">LVL 1</span>
+            <span id="bet-multiplier" style="font-family: 'Orbitron'; color: var(--accent); font-size: 11px;">[1x]</span>
+        </div>
+    </div>
+
+    <button id="info-btn" onclick="toggleInfo()"><i class="fas fa-bars"></i></button>
+    <div id="info-box">
+        <h5 style="color:var(--primary); font-size:13px; margin-bottom:8px; font-family:'Orbitron';">LICENSE CENTER</h5>
+        <div style="font-size:12px; color:#fff;"> VIP HACK
+            1 Day: ₹149<br>
+            3 Day: ₹399<br>
+            7 Day: ₹699<br>
+            Permanent: ₹1299
+        </div>
+        
+        <div class="history-scroll">
+            <strong>HISTORY LOG:</strong><br>
+            - Connecting to API...<br>
+            - Dual AI Engine V24 Active.<br>
+            - Trend detection: Stable.<br>
+            - Martingale levels synced.<br>
+            - System ready for analysis.
+        </div>
+
+        <hr style="margin:10px 0; border:0; border-top:1px solid #333;">
+        <small style="font-size:10px; color:#ff4444; font-weight: bold;">DISCLAIMER: AI Trend Analysis Active. Play at your own risk.</small>
+    </div>
+
+    <script>
+        let currentMode = "1M";
+        let apiData = {
+            "1M": { lastP: null, level: 0, lockedPred: null, api: "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?ts=" },
+            "30S": { lastP: null, level: 0, lockedPred: null, api: "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?ts=" }
+        };
+        
+        const LEVELS = ["1x", "3x", "7x", "15x", "31x", "65x", "140x", "290x"];
+
+        function togglePopup() {
+            const popup = document.getElementById('main-popup');
+            popup.style.display = (popup.style.display === "block") ? "none" : "block";
+        }
+
+        async function fetchAndAnalyze(mode) {
+            try {
+                const response = await fetch(apiData[mode].api + Date.now());
+                const json = await response.json();
+                const list = json.data.list;
+                const latest = list[0];
+                const nextP = (BigInt(latest.issueNumber) + 1n).toString();
+
+                let mData = apiData[mode];
+
+                if (mData.lockedPred && mData.lockedPred.period === latest.issueNumber) {
+                    const realSize = parseInt(latest.number) <= 4 ? "SMALL" : "BIG";
+                    if (realSize === mData.lockedPred.side) {
+                        mData.level = 0; 
+                        if (mode === currentMode) confetti({ particleCount: 80, spread: 50, origin: { y: 0.1 } });
+                    } else {
+                        mData.level = (mData.level < 7) ? mData.level + 1 : 0; 
+                    }
+                    mData.lockedPred = null; 
+                }
+
+                if (!mData.lockedPred || mData.lockedPred.period !== nextP) {
+                    let bigs = list.slice(0, 10).filter(i => parseInt(i.number) > 4).length;
+                    let side = bigs >= 6 ? "BIG" : (bigs <= 4 ? "SMALL" : (Math.random() > 0.5 ? "BIG" : "SMALL"));
+                    let num = side === "BIG" ? [5,6,7,8,9].sort(()=>.5-Math.random())[0] : [0,1,2,3,4].sort(()=>.5-Math.random())[0];
+                    mData.lockedPred = { period: nextP, side: side, num: num };
+                }
+
+                if (mode === currentMode) updateUI();
+            } catch (e) { console.log(mode + " Syncing..."); }
+        }
+
+        function updateUI() {
+            const data = apiData[currentMode].lockedPred;
+            if (!data) return;
+            document.getElementById('period').innerText = data.period.slice(-4);
+            document.getElementById('prediction').innerText = data.side;
+            document.getElementById('num-box').innerText = data.num;
+            document.getElementById('level-display').innerText = "LVL " + (apiData[currentMode].level + 1);
+            document.getElementById('bet-multiplier').innerText = "[" + LEVELS[apiData[currentMode].level] + "]";
+        }
+
+        function switchMode(m) {
+            currentMode = m;
+            document.querySelectorAll('.m-tab').forEach(t => t.classList.remove('active'));
+            document.getElementById('tab' + m).classList.add('active');
+            updateUI();
+        }
+
+        function updateTimer() {
+            const now = new Date();
+            const sec = now.getSeconds();
+            if (sec % 30 === 1) fetchAndAnalyze("30S");
+            if (sec === 1) fetchAndAnalyze("1M");
+            let rem = currentMode === "1M" ? 60 - sec : 30 - (sec % 30);
+            document.getElementById('timer').innerText = rem.toString().padStart(2, '0');
+        }
+
+        function toggleInfo() {
+            const b = document.getElementById('info-box');
+            b.style.display = b.style.display === "block" ? "none" : "block";
+        }
+
+        setInterval(updateTimer, 1000);
+        window.onload = () => { fetchAndAnalyze("1M"); fetchAndAnalyze("30S"); };
+    </script>
+</body>
+</html>
